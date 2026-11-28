@@ -70,7 +70,10 @@ npx wrangler secret put WEBHOOK_SECRET                       # also TELEGRAM_BOT
 # Android app
 cd marketplace/app
 npm run typecheck && npx expo lint && npm test
-bash scripts/build-apk.sh        # signed arm64 APK -> worker/public/download/, then deploy the Worker
+# Windows can't build it (260-char path limit in the native builds): build on GitHub, sign here.
+gh workflow run marketplace-apk.yml --repo vyaesop/zentani3
+gh run download <run-id> --repo vyaesop/zentani3 -n zentanee-lister-unsigned
+bash scripts/build-apk.sh app-release.apk   # signs -> worker/public/download/, then deploy the Worker
 ```
 
 Bump `expo.android.versionCode` in `app.json` for every APK you hand out.

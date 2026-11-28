@@ -1,0 +1,40 @@
+# Builds the Marketplace lister Android APK on Linux (Windows hits the 260-char
+# path limit inside React Native's native builds). Run it by hand:
+#   gh workflow run marketplace-apk.yml --repo vyaesop/zentani3
+# then sign the artifact locally with the release keystore, which never leaves
+# the owner's machine (see marketplace/README.md, "Android app").
+name: Marketplace lister APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: marketplace/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: marketplace/app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Generate the native project
+        run: CI=1 npx expo prebuild -p android --clean
+      - name: Build (arm64 only, debug-signed; re-signed locally)
+        working-directory: marketplace/app/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zentanee-lister-unsigned
+          path: marketplace/app/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
