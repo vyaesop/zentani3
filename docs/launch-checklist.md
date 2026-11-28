@@ -20,6 +20,7 @@ Copy from `.env.example`; the ones that change behaviour the most:
 | `CHAPA_SECRET_KEY`, `CHAPA_WEBHOOK_SECRET` | Optional Telebirr / CBE Birr / card prepay through Chapa. Leave empty to stay COD-only. |
 | `GA_MEASUREMENT_ID` | GA4 property. Ecommerce events (`view_item`, `add_to_cart`, `begin_checkout`, `purchase`) now fire. |
 | `REFERRAL_WELCOME_COUPON_CODE` | Create the coupon in admin first, then set its code here to auto-apply for referred shoppers. |
+| `DIGEST_TOKEN` | Turns on `GET /internal/digest` (Bearer token) for the Dayven planner's daily snapshot. Use the same value in Dayven's ledger source config. Empty keeps the endpoint off (503). |
 
 `python manage.py check --deploy` now warns when email or SMS are still off in
 production and when `SITE_URL` is empty.
