@@ -349,3 +349,42 @@ def retire_old_supplier_listings(*, now=None):
         except SupplierListingError as exc:
             logger.warning("Could not retire supplier listing %s: %s", item.pk, exc)
     return retired
+
+
+def queue_supplier_post(post, *, now=None):
+    """The automatic path: list a reviewed supplier post with Gemini's layout
+    guess and queue every item that has a price. Telegram gets no new
+    messages; the post's summary is edited to say where it went.
+
+    Returns (queued_count, problems) where problems are "title: reason" strings.
+    Raises IntakeError if the post was already handled.
+    """
+    from store.models import SupplierPost
+    from store.services import admin_bot
+    from store.services import supplier_intake as intake
+
+    layout = (post.analysis or {}).get("layout_guess")
+    if layout not in (SupplierPost.LAYOUT_SINGLE, SupplierPost.LAYOUT_COLOURS, SupplierPost.LAYOUT_SEPARATE):
+        layout = SupplierPost.LAYOUT_SINGLE
+    post, items = intake.choose_layout(post, layout, None)
+    queued, problems = 0, []
+    for item in items:
+        try:
+            queue_supplier_item(item, now=now)
+            queued += 1
+        except SupplierListingError as exc:
+            problems.append(f"{item.title}: {exc}")
+    admin_bot.refresh_post_summaries(post)
+    return queued, problems
+
+
+def open_supplier_posts():
+    """Reviewed posts nobody acted on yet, still inside the review window."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from store.models import SupplierPost
+
+    cutoff = timezone.now() - timedelta(days=settings.SUPPLIER_REVIEW_EXPIRY_DAYS)
+    return SupplierPost.objects.filter(status=SupplierPost.STATUS_SENT, sent_at__gte=cutoff).select_related("channel")

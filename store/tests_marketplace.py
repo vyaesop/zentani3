@@ -434,3 +434,125 @@ class SupplierStraightToMarketplaceTests(TestCase):
         })
         self.item.refresh_from_db()
         self.assertFalse(self.item.on_marketplace)
+
+
+@override_settings(**SYNC, SUPPLIER_AUTO_MARKETPLACE=True)
+class SupplierAutoQueueTests(TestCase):
+    """New supplier posts go to the lister app on their own; old open ones via a backfill."""
+
+    def setUp(self):
+        from datetime import date
+
+        from store.models import SupplierChannel
+
+        cache.clear()
+        self.env = patch.dict(os.environ, {"TELEGRAM_OWNER_USER_ID": str(OWNER_ID)})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.bot = FakeBot()
+        self.worker = FakeWorker({"ok": True, "result": {"action": "queued"}})
+        for target, value in (
+            ("store.services.admin_bot.admin_bot_api", self.bot),
+            ("store.services.admin_bot._admin_bot_settings", lambda: ("token", None)),
+            ("store.services.marketplace.request.urlopen", self.worker),
+        ):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        Category.objects.create(title="Tops", slug="tops", is_active=True, is_featured=False)
+        self.channel = SupplierChannel.objects.create(
+            username="test_wear", title="Test wear", sku_prefix="TST", scrape_since=date(2026, 10, 1)
+        )
+        self.seq = 4000
+
+    def _post(self, entries, layout_guess="single", *, sent_days_ago=1):
+        from datetime import timedelta
+
+        from store.models import SupplierPost, SupplierPostPhoto, TelegramBotMessage
+        from store.tests_supplier_intake import _entry  # noqa: F401 (shape reference)
+
+        self.seq += 1
+        post = SupplierPost.objects.create(
+            channel=self.channel, message_id=self.seq, message_ids=[self.seq],
+            posted_at=timezone.now() - timedelta(days=sent_days_ago), caption="Tee 870",
+            photo_urls=[f"https://cdn.example/{i}.jpg" for i in range(2)],
+            status=SupplierPost.STATUS_SENT, sent_at=timezone.now() - timedelta(days=sent_days_ago),
+            analysis={"is_product_post": True, "layout_guess": layout_guess, "items": entries},
+        )
+        for position in range(2):
+            SupplierPostPhoto.objects.create(
+                post=post, position=position, source_url=f"https://cdn.example/{position}.jpg",
+                telegram_file_id=f"FILE{self.seq}x{position}_aaaaaaaaaaaaaaaa",
+            )
+        TelegramBotMessage.objects.create(chat_id=OWNER_ID, message_id=self.seq, kind=TelegramBotMessage.KIND_POST, post=post)
+        return post
+
+    def _entries(self, *colours, price="870"):
+        from store.tests_supplier_intake import _entry
+
+        return [_entry(colour, [i], price=price) for i, colour in enumerate(colours)]
+
+    def test_queue_supplier_post_uses_the_layout_guess_and_queues_each_item(self):
+        post = self._post(self._entries("Baby pink", "Brown"), layout_guess="colours")
+        queued, problems = marketplace.queue_supplier_post(post)
+        self.assertEqual((queued, problems), (2, []))
+        post.refresh_from_db()
+        self.assertEqual(post.status, "listed")
+        self.assertEqual(post.layout, "colours")
+        bodies = [r["body"] for r in self.worker.requests]
+        self.assertEqual([b["event"] for b in bodies], ["product.live", "product.live"])
+        self.assertEqual([b["product"]["color"] for b in bodies], ["Baby pink", "Brown"])
+        # The existing summary message is edited, not a new message sent.
+        edits = [p for name, p, _ in self.bot.calls if name == "editMessageText"]
+        self.assertIn("Sent to the Marketplace lister app (2 items)", edits[-1]["text"])
+        self.assertEqual(edits[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], f"LC:{post.pk}")
+        self.assertEqual([p for name, p, _ in self.bot.calls if name == "sendMessage"], [])
+
+    def test_items_without_a_price_stay_for_the_bot(self):
+        post = self._post([dict(self._entries("Pink")[0], supplier_price=None)])
+        queued, problems = marketplace.queue_supplier_post(post)
+        self.assertEqual(queued, 0)
+        self.assertIn("Set the price first", problems[0])
+
+    def test_new_reviews_are_queued_automatically_only_when_enabled(self):
+        from store.services import supplier_intake as intake
+
+        post = self._post(self._entries("Pink"))
+        intake._auto_queue_for_marketplace(post)
+        self.assertEqual(len(self.worker.requests), 1)
+        other = self._post(self._entries("Blue"))
+        with override_settings(SUPPLIER_AUTO_MARKETPLACE=False):
+            intake._auto_queue_for_marketplace(other)
+        self.assertEqual(len(self.worker.requests), 1)
+
+    def test_auto_queue_failures_never_break_the_intake(self):
+        from store.services import supplier_intake as intake
+
+        post = self._post(self._entries("Pink"))
+        with patch("store.services.marketplace.queue_supplier_post", side_effect=RuntimeError("boom")):
+            intake._auto_queue_for_marketplace(post)  # no exception
+
+    def test_supplier_backfill_command_takes_only_open_posts_in_the_window(self):
+        recent = self._post(self._entries("Pink"))
+        too_old = self._post(self._entries("Grey"), sent_days_ago=12)
+        handled = self._post(self._entries("Green"))
+        handled.status = "skipped"
+        handled.save(update_fields=["status"])
+        out = open(os.devnull, "w")
+        call_command("marketplace_sync", "--supplier-backfill", stdout=out)
+        sent_titles = [r["body"]["product"]["color"] for r in self.worker.requests]
+        self.assertEqual(sent_titles, ["Pink"])
+        recent.refresh_from_db()
+        too_old.refresh_from_db()
+        self.assertEqual((recent.status, too_old.status), ("listed", "sent"))
+
+    def test_item_cards_button_sends_the_cards_on_request(self):
+        post = self._post(self._entries("Pink"))
+        marketplace.queue_supplier_post(post)
+        admin_bot.handle_update({
+            "callback_query": {"id": "cb", "data": f"LC:{post.pk}", "from": {"id": OWNER_ID}, "message": {"chat": {"id": OWNER_ID}, "message_id": 1}}
+        })
+        cards = [p for name, p, _ in self.bot.calls if name == "sendMessage"]
+        self.assertEqual(len(cards), 1)
+        buttons = {b.get("callback_data") for row in cards[0]["reply_markup"]["inline_keyboard"] for b in row}
+        self.assertIn(f"MX:{post.items.get().pk}", buttons)

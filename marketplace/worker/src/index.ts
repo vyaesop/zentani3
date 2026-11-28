@@ -17,6 +17,7 @@ import {
   productLive,
   queueFor,
   releaseJob,
+  skipJob,
   stats,
   upsertProduct,
 } from "./queue";
@@ -74,7 +75,8 @@ app.post("/v1/hooks/django", async (c) => {
     case "product.live": {
       const product = parseListingData(body.product);
       const result = await upsertProduct(c.env, product, true);
-      if (result.action === "queued" && c.env.NOTIFY_NEW_JOBS === "1") {
+      // Supplier items are queued in bulk by the intake; only website products ping.
+      if (result.action === "queued" && c.env.NOTIFY_NEW_JOBS === "1" && product.source === "site") {
         c.executionCtx.waitUntil(
           sendAlert(c.env, `🛍 New for Facebook Marketplace: <b>${escapeHtml(product.title)}</b> (${product.price.toLocaleString("en-US")} Br). Open the lister app to post it.`),
         );
@@ -253,6 +255,14 @@ app.post("/v1/jobs/:id/complete", async (c) => {
   const outcome = await completeJob(c.env, c.get("device"), c.req.param("id"), { fbListingId });
   if (!outcome.ok) return c.json({ error: outcome.error }, outcome.status);
   return c.json({ ok: true, follow_up: outcome.followUp });
+});
+
+// "Not for us": drops a list job for everyone (e.g. a supplier post you won't sell).
+app.post("/v1/jobs/:id/skip", async (c) => {
+  const body = await readJson(c).catch(() => ({}) as Record<string, unknown>);
+  const outcome = await skipJob(c.env, c.get("device"), c.req.param("id"), String(body.note ?? "").slice(0, 200));
+  if (!outcome.ok) return c.json({ error: outcome.error }, outcome.status);
+  return c.json({ ok: true });
 });
 
 app.post("/v1/jobs/:id/fail", async (c) => {

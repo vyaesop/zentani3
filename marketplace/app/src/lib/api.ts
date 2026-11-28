@@ -14,6 +14,8 @@ export interface Product {
   brand: string;
   category: string;
   url: string;
+  /** "supplier": straight from a supplier's Telegram post, with their photos. */
+  source?: "site" | "supplier";
 }
 
 export interface Job {

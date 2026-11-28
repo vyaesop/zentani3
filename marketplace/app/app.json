@@ -2,7 +2,7 @@
   "expo": {
     "name": "Zentanee Lister",
     "slug": "zentanee-lister",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "zentlister",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.zentanee.lister",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#2F2F8F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

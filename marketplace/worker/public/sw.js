@@ -1,5 +1,5 @@
 // Caches the app shell so the lister opens instantly; the queue API is never cached.
-const CACHE = "zl-shell-v1";
+const CACHE = "zl-shell-v2";
 const SHELL = ["/", "/app.js", "/app.css", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

@@ -75,6 +75,10 @@ SUPPLIER_REVIEW_EXPIRY_DAYS = _env_int('SUPPLIER_REVIEW_EXPIRY_DAYS', 10)
 # website product) are retired to "mark sold" after this many days: suppliers
 # never tell us when they run out.
 SUPPLIER_MARKETPLACE_MAX_DAYS = _env_int('SUPPLIER_MARKETPLACE_MAX_DAYS', 14)
+# Every new supplier post goes straight to the Marketplace lister app (Gemini's
+# layout guess, markup price, supplier photos); unwanted ones are skipped in the
+# app. Off = only by the bot's "Marketplace (supplier photos)" button.
+SUPPLIER_AUTO_MARKETPLACE = _env_bool('SUPPLIER_AUTO_MARKETPLACE', True)
 # Telegram delivers an album as separate webhook calls; each waits this long
 # so the last picture to land publishes the product with the whole album.
 SUPPLIER_PICTURE_SETTLE_SECONDS = _env_int('SUPPLIER_PICTURE_SETTLE_SECONDS', 4)

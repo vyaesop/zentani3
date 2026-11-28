@@ -318,3 +318,22 @@ export async function stats(env: Env) {
     .first();
   return row;
 }
+
+/** Drop a list job for everyone. Allowed while it is queued, or claimed by this device. */
+export async function skipJob(
+  env: Env,
+  device: Device,
+  jobId: string,
+  note: string,
+): Promise<{ ok: true } | { ok: false; status: 404 | 409; error: string }> {
+  const job = await env.DB.prepare(`SELECT * FROM jobs WHERE id = ?`).bind(jobId).first<JobRow>();
+  if (!job || job.kind !== "list") return { ok: false, status: 404, error: "not_found" };
+  const now = nowIso();
+  const result = await env.DB.prepare(
+    `UPDATE jobs SET status = 'cancelled', note = ?1, updated_at = ?2, finished_at = ?2
+      WHERE id = ?3 AND (status = 'queued' OR (status = 'claimed' AND (device_id = ?4 OR claimed_at < ?5)))`,
+  )
+    .bind(`skipped on ${device.name}${note ? `: ${note}` : ""}`.slice(0, 500), now, jobId, device.id, staleCutoff())
+    .run();
+  return result.meta.changes === 1 ? { ok: true } : { ok: false, status: 409, error: "taken" };
+}

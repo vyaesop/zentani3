@@ -313,6 +313,24 @@ describe("supplier-photo listings", () => {
   });
 });
 
+describe("skipping", () => {
+  it("a skipped item leaves everyone's list and is not re-queued by later syncs", async () => {
+    const a = await pairDevice("A");
+    const b = await pairDevice("B");
+    await hook({ event: "product.live", product: product(95) });
+    const jobId = (await queue(a.token)).list[0].job.id;
+    await api(a.token, "POST", `/v1/jobs/${jobId}/claim`);
+    expect((await api(b.token, "POST", `/v1/jobs/${jobId}/skip`, {})).status).toBe(409); // A holds it
+    expect((await api(a.token, "POST", `/v1/jobs/${jobId}/skip`, { note: "not our style" })).status).toBe(200);
+    expect((await queue(a.token)).list).toHaveLength(0);
+    expect((await queue(b.token)).list).toHaveLength(0);
+    await hook({ event: "product.live", product: product(95, { price: 4600 }) });
+    expect((await queue(a.token)).list).toHaveLength(0);
+    const note = await env.DB.prepare(`SELECT note FROM jobs WHERE id = ?`).bind(jobId).first<{ note: string }>();
+    expect(note?.note).toBe("skipped on A: not our style");
+  });
+});
+
 describe("pacing", () => {
   it("enforces the daily limit per device", async () => {
     const a = await pairDevice();

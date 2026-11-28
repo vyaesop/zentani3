@@ -18,12 +18,33 @@ class Command(BaseCommand):
         parser.add_argument("--snapshot", action="store_true", help="Send every live product.")
         parser.add_argument("--backfill", nargs="+", type=int, metavar="ID", help="Queue these product ids.")
         parser.add_argument("--backfill-recent", type=int, metavar="N", help="Queue the N newest live products.")
+        parser.add_argument(
+            "--supplier-backfill",
+            action="store_true",
+            help="Queue every reviewed supplier post nobody acted on yet (Gemini's layout, supplier photos).",
+        )
 
     def handle(self, *args, **options):
         if not marketplace.is_enabled():
             raise CommandError("MARKETPLACE_SYNC_URL and MARKETPLACE_SYNC_SECRET must both be set.")
-        if not any(options[key] for key in ("status", "snapshot", "backfill", "backfill_recent")):
-            raise CommandError("Pass --status, --snapshot, --backfill or --backfill-recent.")
+        if not any(options[key] for key in ("status", "snapshot", "backfill", "backfill_recent", "supplier_backfill")):
+            raise CommandError("Pass --status, --snapshot, --backfill, --backfill-recent or --supplier-backfill.")
+
+        if options["supplier_backfill"]:
+            from store.services.supplier_intake import IntakeError
+
+            posts, items = 0, 0
+            for post in marketplace.open_supplier_posts():
+                try:
+                    queued, problems = marketplace.queue_supplier_post(post)
+                except IntakeError as exc:
+                    self.stdout.write(f"  {post}: skipped ({exc})")
+                    continue
+                posts += 1
+                items += queued
+                for problem in problems:
+                    self.stdout.write(f"  {post}: not queued - {problem}")
+            self.stdout.write(f"Supplier backfill: {items} item(s) from {posts} post(s) queued.")
 
         if options["snapshot"]:
             reply = marketplace.send_snapshot()

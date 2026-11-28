@@ -315,7 +315,22 @@ def analyze_and_send(post):
         post.sent_at = None
         post.save(update_fields=["sent_at", "updated_at"])
         raise IntakeError("The admin bot could not deliver the review.")
+    _auto_queue_for_marketplace(post)
     return True
+
+
+def _auto_queue_for_marketplace(post):
+    """SUPPLIER_AUTO_MARKETPLACE: straight to the lister app. Never fails the intake."""
+    from store.services import marketplace
+
+    if not (getattr(settings, "SUPPLIER_AUTO_MARKETPLACE", False) and marketplace.is_enabled()):
+        return
+    try:
+        queued, problems = marketplace.queue_supplier_post(post)
+        if problems:
+            logger.warning("Supplier post %s: %s", post, "; ".join(problems))
+    except Exception:  # noqa: BLE001 - the review was delivered; the button still works.
+        logger.exception("Auto-queueing supplier post %s for Marketplace failed.", post)
 
 
 def send_reviews(*, now=None, limit=None, log=None):

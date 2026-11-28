@@ -45,6 +45,7 @@ function Row({ item, tab }: { item: QueueItem; tab: Tab }) {
         <T kind="muted">{`${item.product.price.toLocaleString("en-US")} Br · ${item.product.sku}`}</T>
         <View style={{ flexDirection: "row", gap: 6 }}>
           {item.job.status === "claimed" && <Badge label="In progress" />}
+          {item.product.source === "supplier" && <Badge label="Supplier photos" />}
           {tab === "list" && !item.live && <Badge label="Left the site" tone="success" />}
         </View>
       </View>

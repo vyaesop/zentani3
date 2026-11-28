@@ -274,6 +274,28 @@ export default function JobScreen() {
     ]);
   };
 
+  const skip = () => {
+    Alert.alert(
+      "Skip this item?",
+      "It leaves the list on every phone and won't come back. Use this for posts you don't want to sell.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Skip it",
+          style: "destructive",
+          onPress: () => {
+            api("POST", `/v1/jobs/${id}/skip`, {})
+              .then(() => {
+                finished.current = true;
+                router.back();
+              })
+              .catch((e) => Alert.alert("Couldn't skip", errorMessage(e)));
+          },
+        },
+      ],
+    );
+  };
+
   // ── render ───────────────────────────────────────────────────────────────
   const title = item?.product.title ?? "Marketplace";
 
@@ -380,9 +402,12 @@ export default function JobScreen() {
               <Button style={{ flex: 1 }} small label="Couldn't post" onPress={fail} />
               <Button style={{ flex: 1 }} small label="Not now" onPress={() => router.back()} />
             </View>
-            {filled && !filling && (
-              <Button small kind="ghost" label="I published it already" onPress={() => setAskPublished(true)} />
-            )}
+            <View style={styles.actions}>
+              <Button style={{ flex: 1 }} small kind="ghost" label="Skip this item" onPress={skip} />
+              {filled && !filling && (
+                <Button style={{ flex: 1 }} small kind="ghost" label="I published it already" onPress={() => setAskPublished(true)} />
+              )}
+            </View>
           </>
         ) : (
           <View style={styles.actions}>

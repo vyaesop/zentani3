@@ -142,6 +142,7 @@ async function renderQueue() {
             h("div", { class: "t", text: it.product.title }),
             h("div", { class: "muted", text: `${money(it.product.price)} · ${it.product.sku}` }),
             it.job.status === "claimed" ? h("span", { class: "badge", text: "In progress" }) : null,
+            it.product.source === "supplier" ? h("span", { class: "badge", text: "Supplier photos" }) : null,
             !it.live && state.tab === "list" ? h("span", { class: "badge sold", text: "Left the site" }) : null,
           ),
         ),
@@ -257,8 +258,21 @@ async function renderPost(jobId) {
         h("button", { onclick: () => fail(jobId) }, "Couldn't post"),
         h("button", { onclick: leave }, "Not now"),
       ),
+      h("button", { class: "ghost small", onclick: () => skip(jobId) }, "Skip this item (not for us)"),
     ),
   );
+}
+
+async function skip(jobId) {
+  if (!confirm("Skip this item? It leaves the list on every device and won't come back.")) return;
+  try {
+    await api("POST", `/v1/jobs/${jobId}/skip`, {});
+    toast("Skipped");
+    state.queue = null;
+    route("queue");
+  } catch {
+    toast("Couldn't skip. Check your internet.");
+  }
 }
 
 async function renderSold(jobId) {

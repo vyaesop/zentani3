@@ -219,6 +219,12 @@ def _post_status_line(post):
     if post.status == SupplierPost.STATUS_SENT:
         return "How should I list this?"
     if post.status in (SupplierPost.STATUS_LISTED, SupplierPost.STATUS_DONE):
+        on_marketplace = post.items.filter(marketplace_at__isnull=False, marketplace_removed_at__isnull=True).count()
+        if on_marketplace and not post.handled_by_id:
+            return (
+                f"🛍 Sent to the Marketplace lister app ({on_marketplace} item{'s' if on_marketplace != 1 else ''}). "
+                "Skip any you don't want in the app."
+            )
         return f"✅ Listed as {LAYOUT_LABELS.get(post.layout, post.layout).lower()}{by}."
     if post.status == SupplierPost.STATUS_MANUAL:
         return f"🗂 Moved to the dashboard AI queue{by}."
@@ -259,6 +265,12 @@ def post_summary_text(post):
 
 
 def post_summary_markup(post):
+    if post.status == SupplierPost.STATUS_LISTED and not post.handled_by_id:
+        # Listed automatically: item cards (pictures, edits, Remove from
+        # Marketplace) are only sent when someone asks for them.
+        if not TelegramBotMessage.objects.filter(item__post=post, kind=TelegramBotMessage.KIND_ITEM).exists():
+            return {"inline_keyboard": [[_button("📋 Item cards", f"LC:{post.pk}")]]}
+        return {"inline_keyboard": []}
     if post.status != SupplierPost.STATUS_SENT:
         return {"inline_keyboard": []}
     analysis = post.analysis or {}
@@ -433,12 +445,13 @@ def item_card_markup(item):
     return {"inline_keyboard": [marketplace_row] if marketplace_row else []}
 
 
-def send_item_cards(post):
-    chat_ids = list(
-        TelegramBotMessage.objects.filter(post=post, kind=TelegramBotMessage.KIND_POST)
-        .values_list("chat_id", flat=True)
-        .distinct()
-    )
+def send_item_cards(post, chat_ids=None):
+    if chat_ids is None:
+        chat_ids = list(
+            TelegramBotMessage.objects.filter(post=post, kind=TelegramBotMessage.KIND_POST)
+            .values_list("chat_id", flat=True)
+            .distinct()
+        )
     items = list(post.items.select_related("category", "post__channel", "claimed_by", "published_by"))
     for chat_id in chat_ids:
         photo_messages = dict(
@@ -674,6 +687,14 @@ def _cb_layout(admin, rest, callback_query):
     return f"Listed as {LAYOUT_LABELS[layout].lower()}."
 
 
+def _cb_item_cards(admin, rest, callback_query):
+    post = SupplierPost.objects.get(pk=int(rest))
+    chat_id, _ = _callback_chat(callback_query)
+    send_item_cards(post, chat_ids=[chat_id])
+    refresh_post_summaries(post)
+    return ""
+
+
 def _cb_dashboard(admin, rest, callback_query):
     post, _ = intake.move_post_to_dashboard(SupplierPost.objects.get(pk=int(rest)), admin)
     refresh_post_summaries(post)
@@ -876,6 +897,7 @@ def _cb_remove_admin(admin, rest, callback_query):
 
 _CALLBACKS = {
     "L": _cb_layout,
+    "LC": _cb_item_cards,
     "LD": _cb_dashboard,
     "LS": _cb_skip_post,
     "P": _cb_add_pictures,
