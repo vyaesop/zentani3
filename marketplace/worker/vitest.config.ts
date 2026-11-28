@@ -18,6 +18,8 @@ export default defineConfig(async () => {
     ],
     test: {
       setupFiles: ["./test/apply-migrations.ts"],
+      // Each test makes many D1 round trips; slow CI or laptops can pass 5 s.
+      testTimeout: 15_000,
     },
   };
 });

@@ -45,5 +45,6 @@ export function parseListingData(input: unknown): ListingData {
     brand: str(raw.brand, "product.brand", 80),
     category: str(raw.category, "product.category", 80),
     url: str(raw.url, "product.url", 300),
+    source: raw.source === "supplier" ? "supplier" : "site",
   };
 }

@@ -52,12 +52,12 @@ export async function upsertProduct(
   const now = nowIso();
   const before = await env.DB.prepare(`SELECT live FROM products WHERE id = ?`).bind(product.id).first<{ live: number }>();
   await env.DB.prepare(
-    `INSERT INTO products (id, sku, title, price, payload, live, first_seen_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO products (id, sku, title, price, payload, live, first_seen_at, updated_at, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET sku = excluded.sku, title = excluded.title, price = excluded.price,
-       payload = excluded.payload, live = excluded.live, updated_at = excluded.updated_at`,
+       payload = excluded.payload, live = excluded.live, updated_at = excluded.updated_at, source = excluded.source`,
   )
-    .bind(product.id, product.sku, product.title, product.price, JSON.stringify(product), live ? 1 : 0, now, now)
+    .bind(product.id, product.sku, product.title, product.price, JSON.stringify(product), live ? 1 : 0, now, now, product.source)
     .run();
 
   if (!live) {

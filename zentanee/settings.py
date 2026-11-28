@@ -71,6 +71,10 @@ AI_AUTO_CREATE_BRANDS = os.getenv('AI_AUTO_CREATE_BRANDS', 'True').lower() == 't
 SUPPLIER_REVIEW_DAILY_LIMIT = _env_int('SUPPLIER_REVIEW_DAILY_LIMIT', 10)
 SUPPLIER_POST_MAX_AGE_DAYS = _env_int('SUPPLIER_POST_MAX_AGE_DAYS', 30)
 SUPPLIER_REVIEW_EXPIRY_DAYS = _env_int('SUPPLIER_REVIEW_EXPIRY_DAYS', 10)
+# Marketplace listings made straight from a supplier post (supplier photos, no
+# website product) are retired to "mark sold" after this many days: suppliers
+# never tell us when they run out.
+SUPPLIER_MARKETPLACE_MAX_DAYS = _env_int('SUPPLIER_MARKETPLACE_MAX_DAYS', 14)
 # Telegram delivers an album as separate webhook calls; each waits this long
 # so the last picture to land publishes the product with the whole album.
 SUPPLIER_PICTURE_SETTLE_SECONDS = _env_int('SUPPLIER_PICTURE_SETTLE_SECONDS', 4)

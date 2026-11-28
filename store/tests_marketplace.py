@@ -13,6 +13,7 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from store.models import Category, Product, ProductImages
 from store.services import admin_bot, marketplace
@@ -295,3 +296,141 @@ class MarketplaceBotCommandTests(TestCase):
         with patch("store.services.marketplace.request.urlopen", side_effect=OSError("down")):
             self._message("/marketplace", OWNER_ID)
         self.assertIn("Couldn't reach", self.bot.sent(chat_id=OWNER_ID)[-1]["text"])
+
+
+@override_settings(**SYNC, SUPPLIER_MARKETPLACE_MAX_DAYS=14)
+class SupplierStraightToMarketplaceTests(TestCase):
+    """Supplier posts go to Marketplace with the supplier's own photos, no website step."""
+
+    def setUp(self):
+        from datetime import date
+
+        from store.models import SupplierChannel, SupplierItem, SupplierPost, SupplierPostPhoto
+
+        cache.clear()
+        self.env = patch.dict(os.environ, {"TELEGRAM_OWNER_USER_ID": str(OWNER_ID)})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.bot = FakeBot()
+        self.worker = FakeWorker({"ok": True, "result": {"action": "queued"}})
+        for target, value in (
+            ("store.services.admin_bot.admin_bot_api", self.bot),
+            ("store.services.admin_bot._admin_bot_settings", lambda: ("token", None)),
+            ("store.services.marketplace.request.urlopen", self.worker),
+            ("store.services.marketplace._cloudinary_cloud_name", lambda: "demo"),
+        ):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        self.category = Category.objects.create(title="Tops", slug="tops", is_active=True, is_featured=False)
+        channel = SupplierChannel.objects.create(
+            username="test_wear", title="Test wear", sku_prefix="TST", scrape_since=date(2026, 10, 1)
+        )
+        post = SupplierPost.objects.create(
+            channel=channel, message_id=3047, message_ids=[3047], posted_at=timezone.now(), caption="Tee 870",
+            sent_at=timezone.now(),
+        )
+        for position, file_id in enumerate(["FILEIDzero_aaaaaaaaaaaaaaa", "FILEIDone_bbbbbbbbbbbbbbbb", ""]):
+            SupplierPostPhoto.objects.create(
+                post=post, position=position, source_url=f"https://cdn.example/{position}.jpg", telegram_file_id=file_id
+            )
+        self.item = SupplierItem.objects.create(
+            post=post, position=0, title="Square-Neck Tee", color="Baby pink", sizes="S, M",
+            supplier_price=Decimal("870"), price=Decimal("1700"), category=self.category,
+            copy={"short_description": "A soft, double-lined tee.", "material": "Cotton"},
+            photo_positions=[1, 0, 2],
+        )
+        self.SupplierItem = SupplierItem
+
+    def test_queue_sends_supplier_photos_from_telegram_with_the_markup_price(self):
+        marketplace.queue_supplier_item(self.item)
+        body = self.worker.requests[0]["body"]
+        self.assertEqual(body["event"], "product.live")
+        sent = body["product"]
+        self.assertEqual(sent["id"], marketplace.SUPPLIER_ID_OFFSET + self.item.pk)
+        self.assertEqual(sent["source"], "supplier")
+        self.assertEqual(sent["price"], 1700)
+        self.assertEqual(sent["sku"], "TST-3047")
+        self.assertEqual(sent["sizes"], ["S", "M"])
+        self.assertEqual(sent["category"], "Tops")
+        # In the item's photo order; the photo without a Telegram file id is left out.
+        self.assertEqual(
+            sent["images"],
+            [
+                "https://lister.example/photos/tg/FILEIDone_bbbbbbbbbbbbbbbb",
+                "https://lister.example/photos/tg/FILEIDzero_aaaaaaaaaaaaaaa",
+            ],
+        )
+        self.assertIn("Material: Cotton", sent["description"])
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.on_marketplace)
+
+    def test_refuses_without_a_price_or_twice(self):
+        self.item.price = None
+        with self.assertRaisesMessage(marketplace.SupplierListingError, "Set the price first"):
+            marketplace.queue_supplier_item(self.item)
+        self.assertEqual(self.worker.requests, [])
+        self.item.price = Decimal("1700")
+        marketplace.queue_supplier_item(self.item)
+        with self.assertRaisesMessage(marketplace.SupplierListingError, "already on the Marketplace queue"):
+            marketplace.queue_supplier_item(self.item)
+
+    def test_unreachable_queue_leaves_the_item_untouched(self):
+        with patch("store.services.marketplace.request.urlopen", side_effect=OSError("down")):
+            with self.assertRaises(marketplace.SupplierListingError):
+                marketplace.queue_supplier_item(self.item)
+        self.item.refresh_from_db()
+        self.assertIsNone(self.item.marketplace_at)
+
+    def test_remove_sends_gone_for_the_supplier_id(self):
+        marketplace.queue_supplier_item(self.item)
+        marketplace.remove_supplier_item(self.item)
+        self.assertEqual(
+            self.worker.requests[-1]["body"],
+            {"event": "product.gone", "product_id": marketplace.SUPPLIER_ID_OFFSET + self.item.pk},
+        )
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.on_marketplace)
+
+    def test_publishing_it_on_the_site_later_does_not_list_it_twice(self):
+        marketplace.queue_supplier_item(self.item)
+        self.worker.requests.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            product = _product(self.category, sku="TST-3047", slug="square-neck-tee")
+            self.item.product = product
+            self.item.save(update_fields=["product"])
+        self.assertEqual(self.worker.requests, [])
+        self.assertNotIn(product.pk, [p.pk for p in marketplace.live_products_queryset()])
+
+    def test_old_supplier_listings_retire_after_the_set_days(self):
+        from datetime import timedelta
+
+        marketplace.queue_supplier_item(self.item, now=timezone.now() - timedelta(days=13))
+        self.assertEqual(marketplace.retire_old_supplier_listings(), 0)
+        self.item.marketplace_at = timezone.now() - timedelta(days=15)
+        self.item.save(update_fields=["marketplace_at"])
+        self.assertEqual(marketplace.retire_old_supplier_listings(), 1)
+        self.assertEqual(self.worker.requests[-1]["body"]["event"], "product.gone")
+
+    def test_bot_card_button_queues_and_removes(self):
+        markup = admin_bot.item_card_markup(self.item)
+        buttons = {b.get("callback_data") for row in markup["inline_keyboard"] for b in row}
+        self.assertIn(f"M:{self.item.pk}", buttons)
+
+        admin_bot.handle_update({
+            "callback_query": {"id": "cb", "data": f"M:{self.item.pk}", "from": {"id": OWNER_ID}, "message": {"chat": {"id": OWNER_ID}, "message_id": 1}}
+        })
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.on_marketplace)
+        answers = [p["text"] for name, p, _ in self.bot.calls if name == "answerCallbackQuery"]
+        self.assertIn("Queued for Facebook Marketplace", answers[-1])
+        self.assertIn("On the Facebook Marketplace queue", admin_bot.item_card_text(self.item))
+        buttons = {b.get("callback_data") for row in admin_bot.item_card_markup(self.item)["inline_keyboard"] for b in row}
+        self.assertIn(f"MX:{self.item.pk}", buttons)
+
+        admin_bot.handle_update({
+            "callback_query": {"id": "cb", "data": f"MX:{self.item.pk}", "from": {"id": OWNER_ID}, "message": {"chat": {"id": OWNER_ID}, "message_id": 1}}
+        })
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.on_marketplace)

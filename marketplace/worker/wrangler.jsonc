@@ -9,7 +9,7 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // API routes must reach the Worker even though the SPA fallback exists.
-    "run_worker_first": ["/v1/*", "/download/*"]
+    "run_worker_first": ["/v1/*", "/download/*", "/photos/*"]
   },
   "d1_databases": [
     {

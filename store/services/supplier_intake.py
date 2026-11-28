@@ -228,6 +228,18 @@ def expire_stale(*, now=None):
     expired += SupplierPost.objects.filter(
         status__in=(SupplierPost.STATUS_NEW, SupplierPost.STATUS_FAILED), posted_at__lt=age_cutoff
     ).update(status=SupplierPost.STATUS_EXPIRED, updated_at=now)
+
+    # Supplier-photo Marketplace listings: off Facebook after a while (see the setting).
+    from store.services import marketplace
+
+    retired = SupplierItem.objects.filter(
+        marketplace_at__lt=now - timedelta(days=settings.SUPPLIER_MARKETPLACE_MAX_DAYS),
+        marketplace_removed_at__isnull=True,
+    ).values_list("pk", flat=True)
+    retired_ids = list(retired)
+    if retired_ids and marketplace.retire_old_supplier_listings(now=now):
+        for item in SupplierItem.objects.filter(pk__in=retired_ids):
+            admin_bot.refresh_item_cards(item)
     return expired
 
 

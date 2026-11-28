@@ -390,27 +390,47 @@ def item_card_text(item):
             f"<code>{_esc(on_model)}</code>",
         ]
     lines += ["", _item_status_line(item)]
+    if item.on_marketplace:
+        lines.append("🛍 On the Facebook Marketplace queue with the supplier's photos.")
+    elif item.marketplace_removed_at:
+        lines.append("🛍 Taken off Facebook Marketplace.")
     return "\n".join(lines)
 
 
+def _marketplace_row(item):
+    """Straight-to-Marketplace with the supplier's photos (no website step)."""
+    from store.services import marketplace
+
+    if item.on_marketplace:
+        return [_button("🛍 Remove from Marketplace", f"MX:{item.pk}")]
+    if marketplace.is_enabled() and item.status == SupplierItem.STATUS_PENDING:
+        return [_button("🛍 Marketplace (supplier photos)", f"M:{item.pk}")]
+    return None
+
+
 def item_card_markup(item):
+    marketplace_row = _marketplace_row(item)
     if item.status == SupplierItem.STATUS_PENDING:
-        return {
-            "inline_keyboard": [
-                [_button("📸 Add pictures", f"P:{item.pk}")],
-                [_button("✏️ Edit", f"E:{item.pk}"), _button("⏭ Skip", f"S:{item.pk}")],
-            ]
-        }
+        rows = [[_button("📸 Add pictures", f"P:{item.pk}")]]
+        if marketplace_row:
+            rows.append(marketplace_row)
+        rows.append([_button("✏️ Edit", f"E:{item.pk}"), _button("⏭ Skip", f"S:{item.pk}")])
+        return {"inline_keyboard": rows}
     if item.status == SupplierItem.STATUS_PUBLISHED and item.product_id:
         rows = []
         url = product_site_url(item.product)
         if url:
             rows.append([_button("🔗 View on site", url=url)])
         rows.append([_button("✏️ Edit", f"E:{item.pk}"), _button("🚫 Unpublish", f"U:{item.pk}")])
+        if marketplace_row:
+            rows.append(marketplace_row)
         return {"inline_keyboard": rows}
     if item.status == SupplierItem.STATUS_UNPUBLISHED:
-        return {"inline_keyboard": [[_button("♻️ Republish", f"R:{item.pk}"), _button("✏️ Edit", f"E:{item.pk}")]]}
-    return {"inline_keyboard": []}
+        rows = [[_button("♻️ Republish", f"R:{item.pk}"), _button("✏️ Edit", f"E:{item.pk}")]]
+        if marketplace_row:
+            rows.append(marketplace_row)
+        return {"inline_keyboard": rows}
+    return {"inline_keyboard": [marketplace_row] if marketplace_row else []}
 
 
 def send_item_cards(post):
@@ -795,6 +815,30 @@ def _cb_republish(admin, rest, callback_query):
     return "Republished."
 
 
+def _cb_marketplace(admin, rest, callback_query):
+    from store.services import marketplace
+
+    item = SupplierItem.objects.select_related("post__channel", "category", "product").get(pk=int(rest))
+    try:
+        marketplace.queue_supplier_item(item)
+    except marketplace.SupplierListingError as exc:
+        return str(exc)
+    refresh_item_cards(item)
+    return "Queued for Facebook Marketplace with the supplier's photos."
+
+
+def _cb_marketplace_remove(admin, rest, callback_query):
+    from store.services import marketplace
+
+    item = SupplierItem.objects.select_related("post__channel", "category", "product").get(pk=int(rest))
+    try:
+        marketplace.remove_supplier_item(item)
+    except marketplace.SupplierListingError as exc:
+        return str(exc)
+    refresh_item_cards(item)
+    return "Taken off Marketplace. If it was posted, it's now under Mark sold in the lister app."
+
+
 def _cb_access(admin, rest, callback_query):
     if not is_owner(admin):
         return "Only the owner can approve admins."
@@ -843,6 +887,8 @@ _CALLBACKS = {
     "S": _cb_skip_item,
     "U": _cb_unpublish,
     "R": _cb_republish,
+    "M": _cb_marketplace,
+    "MX": _cb_marketplace_remove,
     "A": _cb_access,
     "AR": _cb_remove_admin,
 }

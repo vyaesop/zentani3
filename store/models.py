@@ -1368,8 +1368,16 @@ class SupplierItem(models.Model):
     product = models.ForeignKey(
         Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="supplier_items"
     )
+    # Sent straight to the Facebook Marketplace queue with the supplier's own
+    # photos (store.services.marketplace), skipping the website.
+    marketplace_at = models.DateTimeField(null=True, blank=True)
+    marketplace_removed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def on_marketplace(self):
+        return bool(self.marketplace_at and not self.marketplace_removed_at)
 
     class Meta:
         ordering = ("post", "position")

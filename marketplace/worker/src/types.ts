@@ -30,6 +30,8 @@ export interface ListingData {
   brand: string;
   category: string;
   url: string;
+  /** "site" (Django Product) or "supplier" (supplier photos, no website product). */
+  source: "site" | "supplier";
 }
 
 export interface Device {

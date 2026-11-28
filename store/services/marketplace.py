@@ -71,16 +71,20 @@ def image_urls(product):
     return urls
 
 
-def listing_description(product, sizes):
-    lines = [(product.short_description or product.title).strip(), ""]
+def compose_description(summary, sizes, color, material):
+    lines = [(summary or "").strip(), ""]
     if sizes:
         lines.append("Sizes: " + ", ".join(sizes))
-    if (product.color or "").strip():
-        lines.append("Colour: " + product.color.strip())
-    if (product.material or "").strip():
-        lines.append("Material: " + product.material.strip())
+    if (color or "").strip():
+        lines.append("Colour: " + color.strip())
+    if (material or "").strip():
+        lines.append("Material: " + material.strip())
     lines += ["", LISTING_FOOTER]
     return "\n".join(lines).strip()
+
+
+def listing_description(product, sizes):
+    return compose_description(product.short_description or product.title, sizes, product.color, product.material)
 
 
 def listing_data(product):
@@ -100,7 +104,14 @@ def listing_data(product):
         "brand": brand.title if brand else "",
         "category": product.category.title if product.category_id else "",
         "url": product_site_url(product),
+        "source": "site",
     }
+
+
+def _on_marketplace_from_supplier(product):
+    """A site product whose supplier item already went to Marketplace with the
+    supplier's photos: listing it again would make a duplicate."""
+    return product.supplier_items.filter(marketplace_at__isnull=False, marketplace_removed_at__isnull=True).exists()
 
 
 def signature(secret, timestamp, body):
@@ -153,6 +164,8 @@ def send_product_state(product_id):
     product = _product_for_sync(product_id)
     if product is None or not is_live(product):
         return _post({"event": "product.gone", "product_id": product_id})
+    if _on_marketplace_from_supplier(product):
+        return None
     data = listing_data(product)
     if not data["images"]:
         logger.warning("Marketplace sync skipped product %s: it has no publishable images", product_id)
@@ -175,11 +188,16 @@ def product_deleted(product_id):
 
 
 def live_products_queryset():
-    from store.models import Product
+    from store.models import Product, SupplierItem
 
+    on_marketplace_from_supplier = SupplierItem.objects.filter(
+        marketplace_at__isnull=False, marketplace_removed_at__isnull=True, product__isnull=False
+    ).values("product_id")
     return (
         Product.objects.filter(is_active=True)
         .exclude(is_sold_out=True)
+        # Already on Marketplace with the supplier's photos (see _on_marketplace_from_supplier).
+        .exclude(pk__in=on_marketplace_from_supplier)
         .select_related("category", "brand")
         .prefetch_related("p_images", "size_inventory")
         .order_by("pk")
@@ -214,3 +232,120 @@ def app_links():
     if not base:
         return None
     return {"pwa": base + "/", "android": base + "/download/zentanee-lister.apk"}
+
+
+# ── Straight from a supplier post (supplier photos, no website product) ──────
+
+# Worker product ids for supplier items live far above Django Product ids so
+# the two can never collide in the queue.
+SUPPLIER_ID_OFFSET = 1_000_000_000
+MAX_SUPPLIER_PHOTOS = 10
+
+
+class SupplierListingError(Exception):
+    """A supplier item can't go to Marketplace yet; the message says why."""
+
+
+def supplier_listing_id(item):
+    return SUPPLIER_ID_OFFSET + item.pk
+
+
+def supplier_photo_urls(item):
+    """The item's supplier photos, served by the Worker straight from Telegram.
+
+    Supplier photos are never stored by us: the admin bot already holds each
+    one as a Telegram file id, and the Worker fetches it with the bot token
+    when a phone downloads it.
+    """
+    base = settings.MARKETPLACE_SYNC_URL.rstrip("/")
+    photos = {photo.position: photo for photo in item.post.photos.all()}
+    positions = list(item.photo_positions or []) or sorted(photos)
+    urls = []
+    for position in positions:
+        photo = photos.get(position)
+        if photo is not None and photo.telegram_file_id:
+            urls.append(f"{base}/photos/tg/{photo.telegram_file_id}")
+    return urls[:MAX_SUPPLIER_PHOTOS]
+
+
+def supplier_listing_data(item):
+    from store.services.inventory import parse_size_list
+    from store.services.supplier_intake import sku_base
+
+    copy = item.copy or {}
+    sizes = parse_size_list(item.sizes)
+    return {
+        "id": supplier_listing_id(item),
+        "sku": sku_base(item),
+        "title": item.title,
+        "price": int(item.price),
+        "description": compose_description(copy.get("short_description") or item.title, sizes, item.color, copy.get("material")),
+        "images": supplier_photo_urls(item),
+        "sizes": sizes,
+        "color": item.color or "",
+        "material": copy.get("material") or "",
+        "brand": "",
+        "category": item.category.title if item.category_id else "",
+        "url": "",
+        "source": "supplier",
+    }
+
+
+def queue_supplier_item(item, *, now=None):
+    """Send one supplier item to the Marketplace queue. Raises SupplierListingError."""
+    from django.utils import timezone
+
+    if not is_enabled():
+        raise SupplierListingError("The Marketplace lister isn't set up on the server.")
+    if item.on_marketplace:
+        raise SupplierListingError("It's already on the Marketplace queue.")
+    if item.product_id and item.product.is_active:
+        raise SupplierListingError("It's live on the site, so it goes to Marketplace from there.")
+    if item.price is None:
+        raise SupplierListingError("Set the price first (Edit).")
+    data = supplier_listing_data(item)
+    if not data["images"]:
+        raise SupplierListingError("Its supplier photos aren't on Telegram any more.")
+    reply = _post({"event": "product.live", "product": data})
+    if not reply or not reply.get("ok"):
+        raise SupplierListingError("Couldn't reach the Marketplace queue. Try again in a minute.")
+    item.marketplace_at = now or timezone.now()
+    item.marketplace_removed_at = None
+    item.save(update_fields=["marketplace_at", "marketplace_removed_at", "updated_at"])
+    return reply.get("result") or {}
+
+
+def remove_supplier_item(item, *, now=None):
+    """Take a supplier item off Marketplace: queued -> cancelled, listed -> mark sold."""
+    from django.utils import timezone
+
+    if not item.on_marketplace:
+        raise SupplierListingError("It isn't on Marketplace.")
+    reply = _post({"event": "product.gone", "product_id": supplier_listing_id(item)})
+    if not reply or not reply.get("ok"):
+        raise SupplierListingError("Couldn't reach the Marketplace queue. Try again in a minute.")
+    item.marketplace_removed_at = now or timezone.now()
+    item.save(update_fields=["marketplace_removed_at", "updated_at"])
+
+
+def retire_old_supplier_listings(*, now=None):
+    """Supplier stock vanishes without notice: retire supplier-photo listings
+    after SUPPLIER_MARKETPLACE_MAX_DAYS. Returns how many were retired."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from store.models import SupplierItem
+
+    if not is_enabled():
+        return 0
+    now = now or timezone.now()
+    cutoff = now - timedelta(days=settings.SUPPLIER_MARKETPLACE_MAX_DAYS)
+    retired = 0
+    for item in SupplierItem.objects.filter(marketplace_at__lt=cutoff, marketplace_removed_at__isnull=True):
+        try:
+            remove_supplier_item(item, now=now)
+            retired += 1
+        except SupplierListingError as exc:
+            logger.warning("Could not retire supplier listing %s: %s", item.pk, exc)
+    return retired

@@ -93,14 +93,17 @@ app.post("/v1/hooks/django", async (c) => {
       // The full list of live products: catches changes the event hooks missed.
       if (!Array.isArray(body.products)) throw new BadRequest("products must be an array");
       const products = body.products.map(parseListingData);
-      const known = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM products`).first<{ n: number }>();
+      const known = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM products WHERE source = 'site'`).first<{ n: number }>();
       // First sync ever: remember what is already on the site without queueing
       // all of it. Older products go out only via an explicit backfill.
       const baseline = (known?.n ?? 0) === 0 && body.baseline_if_empty !== false;
       const results = [];
       for (const product of products) results.push(await upsertProduct(c.env, product, true, { baseline }));
       const liveIds = new Set(products.map((p) => p.id));
-      const { results: wasLive } = await c.env.DB.prepare(`SELECT id FROM products WHERE live = 1`).all<{ id: number }>();
+      // Only website products: supplier-photo listings are managed by their own events.
+      const { results: wasLive } = await c.env.DB.prepare(`SELECT id FROM products WHERE live = 1 AND source = 'site'`).all<{
+        id: number;
+      }>();
       let gone = 0;
       for (const { id } of wasLive) {
         if (!liveIds.has(id)) {
@@ -293,6 +296,46 @@ app.post("/v1/events", async (c) => {
 });
 
 app.all("/v1/*", (c) => c.json({ error: "not_found" }, 404));
+
+// Supplier photos, straight from Telegram. Django never stores them: the admin
+// bot holds each one as a file id, and this fetches it with the bot token when
+// a phone downloads it. Only photos of queued supplier products are served,
+// never any other file the bot can see. Cached at the edge for a day.
+app.get("/photos/tg/:fileId", async (c) => {
+  const fileId = c.req.param("fileId");
+  if (!/^[A-Za-z0-9_-]{20,250}$/.test(fileId)) return c.text("bad photo id", 400);
+
+  const cache = caches.default;
+  const cacheKey = new Request(new URL(c.req.url).toString(), { method: "GET" });
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+
+  const known = await c.env.DB.prepare(`SELECT 1 AS ok FROM products WHERE source = 'supplier' AND instr(payload, ?) > 0 LIMIT 1`)
+    .bind(`/photos/tg/${fileId}"`)
+    .first();
+  if (!known) return c.text("not found", 404);
+  const token = c.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return c.text("photos unavailable", 503);
+
+  const info = (await (await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`)).json()) as {
+    ok: boolean;
+    result?: { file_path?: string };
+  };
+  if (!info.ok || !info.result?.file_path) return c.text("photo no longer on Telegram", 404);
+  const file = await fetch(`https://api.telegram.org/file/bot${token}/${info.result.file_path}`);
+  if (!file.ok || !file.body) return c.text("photo download failed", 502);
+
+  const type = file.headers.get("content-type") ?? "";
+  const response = new Response(file.body, {
+    headers: {
+      "content-type": type.startsWith("image/") ? type : "image/jpeg",
+      "cache-control": "public, max-age=86400",
+      "access-control-allow-origin": "*",
+    },
+  });
+  c.executionCtx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
+});
 
 // The APK (about 30 MB) is over the 25 MB static asset limit, so it lives on a
 // GitHub release and this stable link (used by the bot and the PWA) redirects.

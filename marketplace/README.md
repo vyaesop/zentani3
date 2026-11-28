@@ -27,6 +27,24 @@ The phones only ever talk to the Worker, so the lister never wakes Neon.
 | `marketplace/worker` | Hono API on Workers + D1, and the web lister PWA in `public/` |
 | `marketplace/app` | Expo (SDK 58) Android app that fills Facebook's form in a WebView |
 
+## Straight from a supplier post (no website step)
+
+Each supplier review card in the admin bot has **🛍 Marketplace (supplier photos)**.
+One tap queues the item with its Gemini title/description, the markup price
+(supplier + delivery cover + margin) and the supplier's own photos; no pictures
+to make and nothing published on the website.
+
+- Photos are never stored by us. The bot already holds each one as a Telegram
+  file id; the Worker's `/photos/tg/<file_id>` fetches it with the bot token
+  when a phone downloads it (edge-cached a day). It only serves photos of
+  queued supplier items. Resolution is the supplier preview's (~800 px).
+- Queue ids for supplier items are `1_000_000_000 + SupplierItem.pk`, and the
+  Worker records `source = 'supplier'`, so the daily site snapshot never retires them.
+- Suppliers never say when they sell out, so these listings go to Mark sold
+  after `SUPPLIER_MARKETPLACE_MAX_DAYS` (14) via the daily intake run, or at once
+  with **🛍 Remove from Marketplace** on the card.
+- Publishing the same item on the website later does not list it a second time.
+
 ## Queue rules (worker/src/queue.ts)
 
 - A product gets one `list` job when it is new to the queue or comes back to the site. Repeated syncs of a live product never re-queue it.
@@ -62,7 +80,7 @@ python manage.py marketplace_sync --backfill-recent 5
 
 # Worker
 cd marketplace/worker
-npm test                         # 35 API tests in workerd with a local D1
+npm test                         # 38 API tests in workerd with a local D1
 npx wrangler deploy              # API + web lister
 npx wrangler d1 migrations apply zent-marketplace --remote   # after adding a migration
 npx wrangler secret put WEBHOOK_SECRET                       # also TELEGRAM_BOT_TOKEN, TELEGRAM_ALERT_CHAT_ID

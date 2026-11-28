@@ -274,6 +274,45 @@ describe("snapshot sync", () => {
   });
 });
 
+describe("supplier-photo listings", () => {
+  const FILE_ID = "AgACAgQAAxkBAAIBc2Zt_abcdefGHIJKLmnop-1234567";
+  const supplier = (id: number, overrides: Record<string, unknown> = {}) =>
+    product(id, { source: "supplier", url: "", images: [`${BASE}/photos/tg/${FILE_ID}`], ...overrides });
+
+  it("are queued like site products and kept apart from the site snapshot", async () => {
+    const { token } = await pairDevice();
+    await hook({ event: "snapshot", products: [product(90)] }); // baseline
+    await hook({ event: "product.live", product: supplier(1_000_000_001) });
+    const q = await queue(token);
+    expect(q.list.map((i) => i.job.product_id)).toEqual([1_000_000_001]);
+
+    // The daily site snapshot doesn't know supplier items and must not retire them.
+    const res = await hook({ event: "snapshot", products: [product(90)] });
+    expect(((await res.json()) as { gone: number }).gone).toBe(0);
+    expect((await queue(token)).list).toHaveLength(1);
+    const row = await env.DB.prepare(`SELECT source FROM products WHERE id = 1000000001`).first<{ source: string }>();
+    expect(row?.source).toBe("supplier");
+  });
+
+  it("supplier items alone don't block the first site baseline", async () => {
+    const { token } = await pairDevice();
+    await hook({ event: "product.live", product: supplier(1_000_000_002) });
+    const res = await hook({ event: "snapshot", products: [product(91)] });
+    expect(((await res.json()) as { baseline: boolean }).baseline).toBe(true);
+    expect((await queue(token)).list.map((i) => i.job.product_id)).toEqual([1_000_000_002]);
+  });
+
+  it("photo route only serves photos of queued supplier items", async () => {
+    const get = (path: string) => exports.default.fetch(new Request(`${BASE}${path}`, { redirect: "manual" }));
+    expect((await get("/photos/tg/bad!id")).status).toBe(400);
+    expect((await get(`/photos/tg/${FILE_ID}`)).status).toBe(404); // not referenced by any product yet
+    await hook({ event: "product.live", product: supplier(1_000_000_003) });
+    // Known now; the test environment has no bot token, so it stops before calling Telegram.
+    expect((await get(`/photos/tg/${FILE_ID}`)).status).toBe(503);
+    expect((await get(`/photos/tg/${FILE_ID.slice(0, -3)}`)).status).toBe(404); // prefix of a real id is not enough
+  });
+});
+
 describe("pacing", () => {
   it("enforces the daily limit per device", async () => {
     const a = await pairDevice();
