@@ -12,6 +12,8 @@ export interface Env {
   MIN_GAP_MINUTES: string;
   /** "1" to ping Telegram when a new item joins the queue. */
   NOTIFY_NEW_JOBS: string;
+  /** Where /download/zentanee-lister.apk redirects (a GitHub release asset). */
+  APK_URL?: string;
 }
 
 /** What the phone needs to fill a Marketplace listing. Built by Django. */

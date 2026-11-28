@@ -62,8 +62,8 @@ python manage.py marketplace_sync --backfill-recent 5
 
 # Worker
 cd marketplace/worker
-npm test                         # 34 API tests in workerd with a local D1
-npx wrangler deploy              # API + web lister + APK download
+npm test                         # 35 API tests in workerd with a local D1
+npx wrangler deploy              # API + web lister
 npx wrangler d1 migrations apply zent-marketplace --remote   # after adding a migration
 npx wrangler secret put WEBHOOK_SECRET                       # also TELEGRAM_BOT_TOKEN, TELEGRAM_ALERT_CHAT_ID
 
@@ -73,7 +73,10 @@ npm run typecheck && npx expo lint && npm test
 # Windows can't build it (260-char path limit in the native builds): build on GitHub, sign here.
 gh workflow run marketplace-apk.yml --repo vyaesop/zentani3
 gh run download <run-id> --repo vyaesop/zentani3 -n zentanee-lister-unsigned
-bash scripts/build-apk.sh app-release.apk   # signs -> worker/public/download/, then deploy the Worker
+bash scripts/build-apk.sh app-release.apk   # signs -> app/build/zentanee-lister.apk
+# ~30 MB is over the Worker's 25 MB asset limit: publish it as a GitHub release.
+gh release create lister-v1.0.0 build/zentanee-lister.apk --repo vyaesop/zentani3
+# /download/zentanee-lister.apk on the Worker redirects to APK_URL (wrangler.jsonc).
 ```
 
 Bump `expo.android.versionCode` in `app.json` for every APK you hand out.

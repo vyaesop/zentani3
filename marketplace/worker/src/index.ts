@@ -294,6 +294,12 @@ app.post("/v1/events", async (c) => {
 
 app.all("/v1/*", (c) => c.json({ error: "not_found" }, 404));
 
+// The APK (about 30 MB) is over the 25 MB static asset limit, so it lives on a
+// GitHub release and this stable link (used by the bot and the PWA) redirects.
+app.get("/download/zentanee-lister.apk", (c) =>
+  c.env.APK_URL ? c.redirect(c.env.APK_URL, 302) : c.text("The Android app isn't published yet.", 404),
+);
+
 // Everything else is the PWA.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 

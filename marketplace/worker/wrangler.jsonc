@@ -9,7 +9,7 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // API routes must reach the Worker even though the SPA fallback exists.
-    "run_worker_first": ["/v1/*"]
+    "run_worker_first": ["/v1/*", "/download/*"]
   },
   "d1_databases": [
     {
@@ -22,7 +22,8 @@
   "vars": {
     "DAILY_LIMIT": "5",
     "MIN_GAP_MINUTES": "15",
-    "NOTIFY_NEW_JOBS": "1"
+    "NOTIFY_NEW_JOBS": "1",
+    "APK_URL": "https://github.com/vyaesop/zentani3/releases/download/lister-v1.0.0/zentanee-lister.apk"
   },
   // No cron trigger: the free plan's 5 per account are taken by other Workers.
   // Pruning runs on Django's daily snapshot instead (see src/index.ts).

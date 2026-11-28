@@ -1,9 +1,9 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
 import { addisDayStartIso, normalizePairingCode, verifySignature } from "../src/lib";
 import { DEFAULT_RECIPE, parseRecipe } from "../src/recipe";
-import { api, clearPacing, hook, pairDevice, product, queue } from "./helpers";
+import { BASE, api, clearPacing, hook, pairDevice, product, queue } from "./helpers";
 
 describe("Django webhook signature", () => {
   it("accepts a correctly signed request", async () => {
@@ -379,5 +379,12 @@ describe("routing", () => {
     const page = await api(null, "GET", "/");
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toContain("text/html");
+  });
+
+  it("the APK link redirects to the release asset", async () => {
+    // redirect: "manual", or the test runtime follows it to GitHub.
+    const res = await exports.default.fetch(new Request(`${BASE}/download/zentanee-lister.apk`, { redirect: "manual" }));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toMatch(/^https:\/\/github\.com\/.+\/zentanee-lister\.apk$/);
   });
 });

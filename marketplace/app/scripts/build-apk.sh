@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Produces the signed Android APK and copies it where the Worker serves it:
-#   marketplace/worker/public/download/zentanee-lister.apk
+# Produces the signed Android APK at marketplace/app/build/zentanee-lister.apk.
+# It is too big for the Worker's static files (25 MB limit), so publish it as a
+# GitHub release asset; /download/zentanee-lister.apk on the Worker redirects
+# there (APK_URL in worker/wrangler.jsonc):
+#   gh release create lister-vX.Y.Z build/zentanee-lister.apk --repo vyaesop/zentani3
 #
 #   bash scripts/build-apk.sh                 # build here (Linux/macOS), then sign
 #   bash scripts/build-apk.sh app-release.apk # only sign an APK built elsewhere
@@ -25,6 +28,11 @@ KEYSTORE="$SECRETS/lister-release.keystore"
 PASSFILE="$SECRETS/lister-keystore-password.txt"
 
 [ -f "$KEYSTORE" ] || { echo "Missing $KEYSTORE" >&2; exit 1; }
+if [ "${OS:-}" = "Windows_NT" ]; then
+  # apksigner is Java: it needs C:\ paths, not /c/ ones.
+  KEYSTORE="$(cygpath -w "$KEYSTORE")"
+  PASSFILE="$(cygpath -w "$PASSFILE")"
+fi
 [ -n "${ANDROID_HOME:-}" ] || { echo "ANDROID_HOME is not set" >&2; exit 1; }
 BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
 # apksigner.bat on Windows, apksigner elsewhere
@@ -45,11 +53,12 @@ fi
 OUT="$APP_DIR/build/zentanee-lister.apk"
 mkdir -p build
 "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED" build/aligned.apk
+# The key password equals the store password (one line in PASSFILE), so --ks-pass
+# alone is enough; giving the same file to --key-pass makes apksigner read line 2.
 "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias zentlister \
-  --ks-pass "file:$PASSFILE" --key-pass "file:$PASSFILE" --out "$OUT" build/aligned.apk
+  --ks-pass "file:$PASSFILE" --out "$OUT" build/aligned.apk
 "$APKSIGNER" verify --print-certs "$OUT" | head -3
 rm -f build/aligned.apk
 
-cp "$OUT" ../worker/public/download/zentanee-lister.apk
 ls -la "$OUT"
-echo "Done. Deploy the Worker (cd ../worker && npx wrangler deploy) to publish the download."
+echo "Done. Publish it as a GitHub release, then point APK_URL in worker/wrangler.jsonc at it and deploy the Worker."
