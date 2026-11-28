@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zent-marketplace",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // API routes must reach the Worker even though the SPA fallback exists.
+    "run_worker_first": ["/v1/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zent-marketplace",
+      "database_id": "eca5e83d-9f92-40a9-a044-b6d5ccd1a995",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "DAILY_LIMIT": "5",
+    "MIN_GAP_MINUTES": "15",
+    "NOTIFY_NEW_JOBS": "1"
+  },
+  // No cron trigger: the free plan's 5 per account are taken by other Workers.
+  // Pruning runs on Django's daily snapshot instead (see src/index.ts).
+  "triggers": { "crons": [] }
+  // Secrets (wrangler secret put): WEBHOOK_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_ALERT_CHAT_ID
+}

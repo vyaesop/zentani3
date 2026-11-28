@@ -431,4 +431,16 @@ def run_tasks_endpoint(request):
     except (TypeError, ValueError):
         limit = 10
     processed = run_pending(limit=limit)
-    return JsonResponse({"ok": True, "processed": processed})
+    response = {"ok": True, "processed": processed}
+
+    # Once a day (Vercel's daily cron, not the 30-minute GitHub sweep), resync
+    # the Marketplace lister queue with every live product. See
+    # store.services.marketplace for why events alone are not enough.
+    user_agent = request.headers.get("User-Agent", "").lower()
+    if "vercel-cron" in user_agent or request.GET.get("marketplace_snapshot") == "1":
+        from store.services import marketplace
+
+        if marketplace.is_enabled():
+            reply = marketplace.send_snapshot()
+            response["marketplace_snapshot"] = bool(reply and reply.get("ok"))
+    return JsonResponse(response)

@@ -28,3 +28,7 @@ media/
 # Node modules (impeccable detector parsers)
 node_modules/
 package-lock.json
+
+# Marketplace lister projects pin their installs (CI runs npm ci there)
+!marketplace/worker/package-lock.json
+!marketplace/app/package-lock.json

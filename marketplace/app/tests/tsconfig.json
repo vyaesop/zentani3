@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noEmit": true
+  },
+  "include": [
+    "./**/*.ts",
+    "../src/lib/inject.ts",
+    "../../worker/src/recipe.ts"
+  ],
+  "exclude": []
+}

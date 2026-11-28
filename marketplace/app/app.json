@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Zentanee Lister",
+    "slug": "zentanee-lister",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "zentlister",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.zentanee.lister",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.zentanee.lister",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#2F2F8F",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#2F2F8F",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiBase": "https://zent-marketplace.addis-herald-web.workers.dev"
+    },
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

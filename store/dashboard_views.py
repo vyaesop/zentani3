@@ -45,7 +45,7 @@ from .models import (
     TelegramBotOrder,
     TelegramLink,
 )
-from .services import color_variants
+from .services import color_variants, marketplace
 from .services.checkout import cancel_order_line
 from .services.enrichment import mark_draft_manual_review
 from .services.inventory import default_stock_per_size, parse_size_list, set_product_sizes
@@ -844,6 +844,7 @@ def dashboard_product_edit(request, product_id=None):
                     # same step instead of bouncing the user to a hidden toggle.
                     saved_product.is_active = True
                     Product.objects.filter(pk=saved_product.pk).update(is_active=True)
+                    marketplace.product_changed(saved_product)
                 if should_publish and not saved_product.is_sold_out:
                     enqueue(
                         BackgroundTask.TYPE_TELEGRAM_PRODUCT_POST,

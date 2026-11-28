@@ -378,6 +378,11 @@ CHAPA_WEBHOOK_SECRET = os.getenv('CHAPA_WEBHOOK_SECRET', '').strip()
 CHAPA_API_BASE_URL = os.getenv('CHAPA_API_BASE_URL', 'https://api.chapa.co/v1').rstrip('/')
 ONLINE_PAYMENTS_ENABLED = bool(CHAPA_SECRET_KEY)
 
+# Facebook Marketplace lister queue (Cloudflare Worker in marketplace/worker).
+# Both unset = sync off. The secret must match the Worker's WEBHOOK_SECRET.
+MARKETPLACE_SYNC_URL = os.getenv('MARKETPLACE_SYNC_URL', '').strip().rstrip('/')
+MARKETPLACE_SYNC_SECRET = os.getenv('MARKETPLACE_SYNC_SECRET', '').strip()
+
 # ── Security hardening ───────────────────────────────────────────────────────
 # TLS terminates at the platform edge (Vercel / Railway), which forwards the
 # original scheme in X-Forwarded-Proto.

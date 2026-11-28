@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Zentanee Lister</title>
+  <meta name="description" content="Post zentanee products to Facebook Marketplace and mark them sold.">
+  <meta name="theme-color" content="#2f2f8f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Lister">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="bar">
+    <button class="back" id="back" hidden aria-label="Back">‹</button>
+    <h1 id="title">Lister</h1>
+    <button class="ghost small" id="settings-btn" hidden>Settings</button>
+  </header>
+
+  <main id="view" aria-live="polite"></main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <template id="pair-tpl">
+    <section class="card">
+      <h2>Connect this device</h2>
+      <p class="muted">In the zentanee admin bot, send <b>/marketplace</b>. Type the code it gives you here. It works once and expires after 15 minutes.</p>
+      <form id="pair-form" class="stack">
+        <label>Pairing code
+          <input name="code" autocomplete="one-time-code" autocapitalize="characters" placeholder="ABCD-EFGH" required maxlength="9" inputmode="text">
+        </label>
+        <label>Name for this device
+          <input name="name" placeholder="e.g. Sara's iPhone" maxlength="60" required>
+        </label>
+        <button class="primary" type="submit">Connect</button>
+      </form>
+    </section>
+  </template>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

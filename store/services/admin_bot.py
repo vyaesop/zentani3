@@ -465,6 +465,7 @@ def welcome_text(admin):
         "3. The product goes live on the site and the channel as soon as they land.",
         "",
         "/cancel stops an edit or picture upload.",
+        "/marketplace connects a phone to the Facebook Marketplace lister.",
     ]
     if is_owner(admin):
         lines.append("/admins shows who can use this bot.")
@@ -492,6 +493,9 @@ def _handle_message(message):
     if text.startswith("/admins") and is_owner(admin):
         _send_admin_list(chat_id)
         return
+    if text.startswith("/marketplace"):
+        _send_marketplace_pairing(admin, chat_id)
+        return
     if text.startswith("/cancel"):
         _set_pending(admin, None)
         _send(chat_id, "Cancelled.")
@@ -504,6 +508,48 @@ def _handle_message(message):
         _handle_edit_value(admin, chat_id, action, text)
         return
     _send(chat_id, welcome_text(admin))
+
+
+# ── Facebook Marketplace lister ────────────────────────────────────────────
+
+def _send_marketplace_pairing(admin, chat_id):
+    """A one-time code that connects a phone (or browser) to the lister queue."""
+    from store.services import marketplace
+
+    if not marketplace.is_enabled():
+        _send(chat_id, "The Facebook Marketplace lister isn't set up on the server yet.")
+        return
+    reply = marketplace.create_pairing_code(admin.telegram_user_id, admin.display_name)
+    if not reply or not reply.get("code"):
+        _send(chat_id, "Couldn't reach the Marketplace queue. Try again in a minute.")
+        return
+    links = marketplace.app_links()
+    lines = [
+        "🛍 <b>Facebook Marketplace lister</b>",
+        "",
+        f"Pairing code: <code>{_esc(reply['code'])}</code>",
+        f"It works once, for one phone or browser, for {int(reply.get('minutes') or 15)} minutes.",
+        "",
+        "Android: install the app below, open it and enter the code.",
+        "iPhone or computer: open the web lister below and enter the code.",
+    ]
+    stats = marketplace.queue_status()
+    if stats:
+        lines += [
+            "",
+            f"Waiting to post: {stats.get('waiting', 0)} · To mark sold: {stats.get('to_mark_sold', 0)} · "
+            f"On Facebook now: {stats.get('listed', 0)}",
+        ]
+    _send(
+        chat_id,
+        "\n".join(lines),
+        markup={
+            "inline_keyboard": [
+                [_button("📲 Android app", url=links["android"])],
+                [_button("🌐 Web lister", url=links["pwa"])],
+            ]
+        },
+    )
 
 
 # ── Access requests ────────────────────────────────────────────────────────

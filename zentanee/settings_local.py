@@ -53,6 +53,9 @@ SMS_BACKEND = "console"
 CHAPA_SECRET_KEY = ""
 CHAPA_WEBHOOK_SECRET = ""
 ONLINE_PAYMENTS_ENABLED = False
+# The Marketplace lister queue is a live service; tests opt in with override_settings.
+MARKETPLACE_SYNC_URL = ""
+MARKETPLACE_SYNC_SECRET = ""
 
 # The test client speaks plain HTTP; production-only transport hardening off.
 SECURE_SSL_REDIRECT = False

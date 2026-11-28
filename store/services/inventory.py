@@ -33,6 +33,13 @@ def _notify_restock_watchers(product):
     enqueue(BackgroundTask.TYPE_CUSTOMER_RESTOCK_NOTIFY, {"product_id": product.pk})
 
 
+def _notify_marketplace(product):
+    """Sold-out flips here use .update(), which skips the model signals."""
+    from store.services import marketplace
+
+    marketplace.product_changed(product)
+
+
 def parse_size_list(value):
     """Normalize free text (commas/newlines) into a deduped list of sizes."""
     normalized_sizes = []
@@ -103,6 +110,8 @@ def set_product_sizes(product, sizes, default_stock=None):
             )
             if was_sold_out and not sold_out:
                 _notify_restock_watchers(product)
+            if bool(was_sold_out) != sold_out:
+                _notify_marketplace(product)
     elif product.stock_quantity < 0:
         product.stock_quantity = 0
         Product.objects.filter(pk=product.pk).update(stock_quantity=0)
@@ -128,6 +137,7 @@ def reconcile_sold_out(product):
         Product.objects.filter(pk=product.pk).update(is_sold_out=sold_out)
         if was_sold_out and not sold_out:
             _notify_restock_watchers(product)
+        _notify_marketplace(product)
     return sold_out
 
 

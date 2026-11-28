@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+  Stand-in for Facebook's desktop "Item for sale" form as seen inside the app on
+  2026-11-28 (phase 0 inspect dump): labelled inputs, a "Br" price, Category and
+  Condition as role=combobox labels opening listboxes, optional detail fields, a
+  multi-file photo input and a "Photos · N / 10" counter. Inputs behave like
+  React-controlled ones: state only changes through input events.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Create new listing | Facebook</title>
+<style>
+  body { font-family: sans-serif; width: 1000px; }
+  label { display: block; margin: 8px 0; border: 1px solid #ccc; padding: 6px; }
+  [role=listbox] { border: 1px solid #888; }
+  [role=option] { padding: 6px; }
+  #thumbs img { width: 40px; height: 40px; }
+</style></head>
+<body>
+  <div>Marketplace</div><div>Item for sale</div>
+  <div role="button" tabindex="0">Save draft</div>
+  <div>Photos · <span id="pc">0</span> / 10 - You can add up to 10 photos.</div>
+  <div id="thumbs"></div>
+  <input type="file" accept="image/*,image/heif,image/heic" multiple style="display:none" id="photos">
+  <input type="file" accept="video/*" style="display:none">
+  <div role="button" tabindex="0">Add photo</div>
+  <input type="search" aria-label="Search Facebook" placeholder="Search Facebook">
+
+  <label><span>Title</span><input type="text" id="title"></label>
+  <label><span>Price</span><input type="text" id="price"></label>
+  <label role="combobox" tabindex="0" aria-expanded="false" id="category"><span>Category</span><span id="category-v"></span></label>
+  <label role="combobox" tabindex="0" aria-haspopup="listbox" aria-expanded="false" id="condition"><span>Condition</span><span id="condition-v"></span></label>
+  <div role="button" tabindex="0" id="more">More details Attract more interest by including more details.</div>
+  <div id="details" style="display:none">
+    <label><span>Size</span><input type="text" id="size"></label>
+    <label><span>Color</span><input type="text" id="color"></label>
+    <label><span>Brand</span><input type="text" id="brand"></label>
+  </div>
+  <label><span>Description</span><textarea id="description"></textarea></label>
+  <label><span>SKU</span><input type="text" id="sku"></label>
+  <label><span>Location</span><input type="text" role="combobox" id="location" value="Wereda 18"></label>
+  <div role="button" tabindex="0">Add AI label This label is required for realistic content</div>
+  <div role="button" tabindex="0" id="next">Next</div>
+  <div id="portal"></div>
+<script>
+  // React-like controlled inputs.
+  var state = { title: '', price: '', size: '', color: '', brand: '', description: '', sku: '' };
+  Object.keys(state).forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener('input', function () {
+      state[id] = id === 'price' ? el.value.replace(/[^0-9]/g, '') : el.value;
+      setTimeout(render, 0);
+    });
+  });
+  function render() {
+    Object.keys(state).forEach(function (id) {
+      var v = state[id];
+      if (id === 'price' && v) { v = 'Br' + Number(v).toLocaleString('en-US'); }
+      document.getElementById(id).value = v;
+    });
+  }
+  document.getElementById('more').addEventListener('click', function () {
+    document.getElementById('details').style.display = 'block';
+  });
+  // Photos: thumbnails + counter.
+  document.getElementById('photos').addEventListener('change', function (e) {
+    Array.prototype.forEach.call(e.target.files, function (f) {
+      var img = document.createElement('img');
+      img.src = URL.createObjectURL(f);
+      document.getElementById('thumbs').appendChild(img);
+    });
+    document.getElementById('pc').textContent = document.querySelectorAll('#thumbs img').length;
+    window.__photoNames = Array.prototype.map.call(e.target.files, function (f) { return f.name + ':' + f.type; });
+  });
+  // Listboxes in a portal, filled a moment after the click.
+  function listbox(triggerId, valueId, options) {
+    document.getElementById(triggerId).addEventListener('click', function () {
+      var portal = document.getElementById('portal');
+      portal.innerHTML = '';
+      setTimeout(function () {
+        var lb = document.createElement('div');
+        lb.setAttribute('role', 'listbox');
+        options.forEach(function (o) {
+          var opt = document.createElement('div');
+          opt.setAttribute('role', 'option');
+          opt.tabIndex = 0;
+          opt.innerHTML = '<span>' + o[0] + '</span>' + (o[1] ? '<span>' + o[1] + '</span>' : '');
+          opt.addEventListener('click', function () { document.getElementById(valueId).textContent = o[0]; portal.innerHTML = ''; });
+          lb.appendChild(opt);
+        });
+        portal.appendChild(lb);
+      }, 300);
+    });
+  }
+  listbox('category', 'category-v', [['Tools'], ['Furniture'], ["Men's clothing & shoes", 'Shipping available'], ["Women's clothing & shoes", 'Shipping available'], ['Jewelry & accessories']]);
+  listbox('condition', 'condition-v', [['New'], ['Used - like new'], ['Used - good'], ['Used - fair']]);
+  document.getElementById('next').addEventListener('click', function () { window.__nextClicked = true; });
+</script>
+</body>
+</html>
