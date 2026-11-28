@@ -329,6 +329,10 @@ if DEBUG and importlib.util.find_spec('debug_toolbar'):
 # enqueue time - used in DEBUG/tests so local flows stay synchronous.
 TASKS_EAGER = os.getenv('TASKS_EAGER', str(DEBUG)).lower() == 'true'
 
+# Bearer token for GET /internal/digest (store.digest), the read-only daily
+# snapshot the owner's Dayven planner collects. Empty keeps the endpoint off (503).
+DIGEST_TOKEN = os.getenv('DIGEST_TOKEN', '').strip()
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 

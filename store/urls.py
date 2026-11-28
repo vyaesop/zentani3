@@ -6,7 +6,7 @@ from django.urls import path, re_path
 from store.forms import PasswordChangeForm, PasswordResetForm, SetPasswordForm
 from store.sitemaps import SITEMAPS
 
-from . import dashboard_views, tasks, views
+from . import dashboard_views, digest, tasks, views
 
 
 app_name = 'store'
@@ -31,6 +31,9 @@ urlpatterns = [
     path('dashboard/tasks/', dashboard_views.dashboard_tasks, name="dashboard-tasks"),
     path('dashboard/tasks/<int:task_id>/retry/', dashboard_views.dashboard_task_retry, name="dashboard-task-retry"),
     path('internal/run-tasks/', tasks.run_tasks_endpoint, name="run-tasks"),
+    # Dayven daily digest (read-only, Bearer DIGEST_TOKEN). The contract path has
+    # no trailing slash; accept both so neither form redirects.
+    re_path(r'^internal/digest/?$', digest.digest_endpoint, name="digest"),
     path('', views.home, name="home"),
 
     # Crawlers, feeds, language
