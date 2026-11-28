@@ -282,7 +282,7 @@ class MarketplaceBotCommandTests(TestCase):
         self.assertEqual(self.worker.requests[0]["body"]["event"], "pairing.create")
         self.assertEqual(self.worker.requests[0]["body"]["telegram_user_id"], OWNER_ID)
         sent = self.bot.sent(chat_id=OWNER_ID)[-1]
-        self.assertIn("<code>ABCD-EFGH</code>", sent["text"])
+        self.assertIn("Your pairing code: <code>ABCD-EFGH</code>", sent["text"])
         self.assertIn("Waiting to post: 3", sent["text"])
         buttons = [b["url"] for row in sent["reply_markup"]["inline_keyboard"] for b in row]
         self.assertEqual(buttons, ["https://lister.example/download/zentanee-lister.apk", "https://lister.example/"])

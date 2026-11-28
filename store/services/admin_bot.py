@@ -527,11 +527,13 @@ def _send_marketplace_pairing(admin, chat_id):
     lines = [
         "🛍 <b>Facebook Marketplace lister</b>",
         "",
-        f"Pairing code: <code>{_esc(reply['code'])}</code>",
-        f"It works once, for one phone or browser, for {int(reply.get('minutes') or 15)} minutes.",
+        f"Your pairing code: <code>{_esc(reply['code'])}</code>",
         "",
-        "Android: install the app below, open it and enter the code.",
-        "iPhone or computer: open the web lister below and enter the code.",
+        "Type it into the Zentanee Lister app on your phone (or the web lister). "
+        f"It works once, for one device, for {int(reply.get('minutes') or 15)} minutes.",
+        "",
+        "Only if you don't have the app yet: get it with the buttons below "
+        "(Android app, or the web lister for iPhone and computers).",
     ]
     stats = marketplace.queue_status()
     if stats:
