@@ -23,7 +23,7 @@
     "DAILY_LIMIT": "5",
     "MIN_GAP_MINUTES": "15",
     "NOTIFY_NEW_JOBS": "1",
-    "APK_URL": "https://github.com/vyaesop/zentani3/releases/download/lister-v1.0.0/zentanee-lister.apk"
+    "APK_URL": "https://github.com/vyaesop/zentani3/releases/download/lister-v1.0.1/zentanee-lister.apk"
   },
   // No cron trigger: the free plan's 5 per account are taken by other Workers.
   // Pruning runs on Django's daily snapshot instead (see src/index.ts).
