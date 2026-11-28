@@ -72,7 +72,7 @@ cd marketplace/app
 npm run typecheck && npx expo lint && npm test
 # Windows can't build it (260-char path limit in the native builds): build on GitHub, sign here.
 gh workflow run marketplace-apk.yml --repo vyaesop/zentani3
-gh run download <run-id> --repo vyaesop/zentani3 -n zentanee-lister-unsigned
+gh run download <run-id> --repo vyaesop/zentani3 -n zentanee-lister-unsigned-arm64-v8a
 bash scripts/build-apk.sh app-release.apk   # signs -> app/build/zentanee-lister.apk
 # ~30 MB is over the Worker's 25 MB asset limit: publish it as a GitHub release.
 gh release create lister-v1.0.0 build/zentanee-lister.apk --repo vyaesop/zentani3

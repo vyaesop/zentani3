@@ -7,6 +7,11 @@ name: Marketplace lister APK
 
 on:
   workflow_dispatch:
+    inputs:
+      architectures:
+        description: "ABIs: arm64-v8a for phones; add ,x86_64 for an emulator test build"
+        default: arm64-v8a
+        required: true
 
 jobs:
   apk:
@@ -30,11 +35,11 @@ jobs:
       - run: npm ci
       - name: Generate the native project
         run: CI=1 npx expo prebuild -p android --clean
-      - name: Build (arm64 only, debug-signed; re-signed locally)
+      - name: Build (debug-signed; re-signed locally)
         working-directory: marketplace/app/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=${{ inputs.architectures }} --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: zentanee-lister-unsigned
+          name: zentanee-lister-unsigned-${{ inputs.architectures }}
           path: marketplace/app/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 7

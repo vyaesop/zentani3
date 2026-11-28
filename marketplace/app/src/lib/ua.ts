@@ -1,6 +1,11 @@
 // Facebook's desktop site is the form that takes birr, all photos and plain
 // labels (phase 0, 2026-11-28). Present a plain desktop Chrome user agent built
 // from the phone's real WebView engine version, so it never looks stale.
+//
+// The engine version is an external store read with useSyncExternalStore; never
+// read it directly during render (the React Compiler would cache it).
+
+import { useSyncExternalStore } from "react";
 
 let engineUA: string | null = null;
 const listeners = new Set<() => void>();
@@ -11,13 +16,17 @@ export function setEngineUA(ua: string) {
   listeners.forEach((fn) => fn());
 }
 
-export function getEngineUA(): string | null {
-  return engineUA;
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
-export function onEngineUA(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+const getEngineUA = () => engineUA;
+
+export function useEngineUA(): string | null {
+  return useSyncExternalStore(subscribe, getEngineUA, getEngineUA);
 }
 
 export function desktopUA(ua: string | null): string {

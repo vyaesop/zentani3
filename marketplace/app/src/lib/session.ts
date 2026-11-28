@@ -1,43 +1,60 @@
 import * as SecureStore from "expo-secure-store";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const TOKEN_KEY = "lister.token";
 const NAME_KEY = "lister.name";
 
-let token: string | null = null;
-let loaded = false;
+// An external store read through useSyncExternalStore. Components must never
+// read these module variables directly during render: the React Compiler
+// treats such reads as constant and would cache the first value forever (the
+// 1.0.0 APK stayed on the splash screen because of exactly that).
+type Snapshot = { loaded: boolean; token: string | null };
+let snapshot: Snapshot = { loaded: false, token: null };
+let loading: Promise<string | null> | null = null;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((fn) => fn());
 
-export async function loadSession(): Promise<string | null> {
-  if (!loaded) {
+function setSnapshot(next: Snapshot) {
+  snapshot = next;
+  listeners.forEach((fn) => fn());
+}
+
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+const getSnapshot = () => snapshot;
+
+export function loadSession(): Promise<string | null> {
+  if (snapshot.loaded) return Promise.resolve(snapshot.token);
+  loading ??= (async () => {
+    let token: string | null = null;
     try {
       token = await SecureStore.getItemAsync(TOKEN_KEY);
     } catch {
       token = null;
     }
-    loaded = true;
-    emit();
-  }
-  return token;
+    setSnapshot({ loaded: true, token });
+    return token;
+  })();
+  return loading;
 }
 
+/** For non-React code (the API client). */
 export function currentToken(): string | null {
-  return token;
+  return snapshot.token;
 }
 
 export async function saveSession(newToken: string, deviceName: string): Promise<void> {
-  token = newToken;
-  loaded = true;
   await SecureStore.setItemAsync(TOKEN_KEY, newToken);
   await SecureStore.setItemAsync(NAME_KEY, deviceName);
-  emit();
+  setSnapshot({ loaded: true, token: newToken });
 }
 
 export async function clearSession(): Promise<void> {
-  token = null;
-  loaded = true;
-  emit();
+  setSnapshot({ loaded: true, token: null });
   try {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
   } catch {
@@ -53,16 +70,11 @@ export async function savedDeviceName(): Promise<string | null> {
   }
 }
 
-/** { loaded, token } that re-renders when the session changes. */
-export function useSession() {
-  const [, force] = useState(0);
+/** { loaded, token }, re-rendering whenever the session changes. */
+export function useSession(): Snapshot {
+  const current = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   useEffect(() => {
-    const fn = () => force((n) => n + 1);
-    listeners.add(fn);
     void loadSession();
-    return () => {
-      listeners.delete(fn);
-    };
   }, []);
-  return { loaded, token };
+  return current;
 }

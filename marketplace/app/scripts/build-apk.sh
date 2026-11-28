@@ -11,7 +11,7 @@
 # On Windows, build on GitHub instead: React Native's native (CMake/ninja)
 # builds exceed the 260-character path limit even from C:\zl. Run
 #   gh workflow run marketplace-apk.yml --repo vyaesop/zentani3
-#   gh run download <run-id> --repo vyaesop/zentani3 -n zentanee-lister-unsigned
+#   gh run download <run-id> --repo vyaesop/zentani3 -n zentanee-lister-unsigned-arm64-v8a
 # and pass the downloaded app-release.apk to this script.
 #
 # Signing needs the release keystore, which is NOT in the repo:

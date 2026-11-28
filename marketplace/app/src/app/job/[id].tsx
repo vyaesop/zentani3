@@ -14,7 +14,7 @@ import { Button, Card, T, usePalette } from "@/components/ui";
 import { ApiError, api, cachedItem, errorMessage, fetchQueue, fetchRecipe, report, type QueueItem, type Recipe } from "@/lib/api";
 import { downloadImages, type ImagePayload } from "@/lib/images";
 import { BRIDGE, SCRIPT_VERSION, fillCall, findListingCall, highlightCall } from "@/lib/inject";
-import { desktopUA, getEngineUA, onEngineUA } from "@/lib/ua";
+import { desktopUA, useEngineUA } from "@/lib/ua";
 
 // v14's typings omit `ref`; at runtime the component forwards one.
 type WebViewHandle = { injectJavaScript: (script: string) => void };
@@ -25,9 +25,7 @@ type Step = { field: string; status: "ok" | "fail" | "check"; detail: string };
 const LOGIN_URL = /\/login|checkpoint|two_step|\/recover|\/r\.php|\/reg\//i;
 
 function useDesktopUA(): string {
-  const [ua, setUa] = useState(() => desktopUA(getEngineUA()));
-  useEffect(() => onEngineUA(() => setUa(desktopUA(getEngineUA()))), []);
-  return ua;
+  return desktopUA(useEngineUA());
 }
 
 function claimMessage(error: unknown): string {
